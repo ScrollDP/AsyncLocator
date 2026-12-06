@@ -6,3 +6,30 @@
 
 # AsyncLocator
 Changes the searching of features to be asynchronous to mitigate associated lag
+
+Exploration maps generated in Lootr inventories are updated in their per-player
+container, including if the chest is closed while the search is running.
+Maps already stuck on "Working..." from an earlier version cannot be recovered
+automatically; the fix applies to newly generated maps.
+
+## Building
+
+Run the Gradle wrapper with Java 21 and both Java 17 and 21 toolchains installed:
+
+```shell
+./gradlew build
+```
+
+This builds separate Fabric artifacts for Minecraft 1.20 through 1.20.6, and
+Forge artifacts for those versions except 1.20.5, for which Forge was not
+published. The artifacts are in `Fabric/build/libs` and `Forge/build/libs`.
+
+To build a single target, specify its version and loader tasks:
+
+```shell
+./gradlew :Fabric:build :Forge:build -PtargetMinecraft=1.20.6
+./gradlew :Fabric:build -PtargetMinecraft=1.20.5
+```
+
+The Forge 1.20.6 development server currently fails to start because of a
+duplicate-module error; its packaged artifact has not been runtime-verified.

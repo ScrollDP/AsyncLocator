@@ -15,9 +15,12 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.saveddata.maps.MapDecoration;
 import net.minecraft.world.level.saveddata.maps.MapItemSavedData;
 
+import java.util.UUID;
+
 public class CommonLogic {
 	private static final String MAP_HOVER_NAME_KEY = "menu.working";
 	private static final String KEY_LOCATING = "asynclocator.locating";
+	private static final String KEY_LOCATING_ID = "asynclocator.locating_id";
 
 	private CommonLogic() {}
 
@@ -43,6 +46,15 @@ public class CommonLogic {
 	@SuppressWarnings("DataFlowIssue")
 	public static boolean isEmptyPendingMap(ItemStack stack) {
 		return stack.is(Items.FILLED_MAP) && stack.hasTag() && stack.getTag().contains(KEY_LOCATING);
+	}
+
+	public static void setPendingMapId(ItemStack stack, UUID id) {
+		stack.getOrCreateTag().putUUID(KEY_LOCATING_ID, id);
+	}
+
+	public static UUID getPendingMapId(ItemStack stack) {
+		return isEmptyPendingMap(stack) && stack.getTag().hasUUID(KEY_LOCATING_ID)
+			? stack.getTag().getUUID(KEY_LOCATING_ID) : null;
 	}
 
 	/**
@@ -110,7 +122,10 @@ public class CommonLogic {
 		MapItemSavedData.addTargetDecoration(mapStack, pos, "+", destinationType);
 		if (displayName != null)
 			mapStack.setHoverName(displayName);
+		else
+			mapStack.resetHoverName();
 		mapStack.removeTagKey(KEY_LOCATING);
+		mapStack.removeTagKey(KEY_LOCATING_ID);
 	}
 
 	/**

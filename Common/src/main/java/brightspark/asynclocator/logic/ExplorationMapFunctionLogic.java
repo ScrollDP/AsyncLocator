@@ -10,25 +10,35 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.saveddata.maps.MapDecoration;
 
 import java.time.Duration;
+import java.util.UUID;
 
 public class ExplorationMapFunctionLogic {
 	// I'd like to think that structure locating shouldn't take *this* long
-	private static final Cache<ItemStack, Component> MAP_NAME_CACHE =
+	private static final Cache<UUID, Component> MAP_NAME_CACHE =
 		CacheBuilder.newBuilder().expireAfterWrite(Duration.ofMinutes(5)).build();
 
 	private ExplorationMapFunctionLogic() {}
 
 	public static void cacheName(ItemStack stack, Component name) {
-		MAP_NAME_CACHE.put(stack, name);
+		UUID id = CommonLogic.getPendingMapId(stack);
+		if (id != null)
+			MAP_NAME_CACHE.put(id, name);
 	}
 
 	public static Component getCachedName(ItemStack stack) {
-		Component name = MAP_NAME_CACHE.getIfPresent(stack);
-		MAP_NAME_CACHE.invalidate(stack);
+		return getCachedName(CommonLogic.getPendingMapId(stack));
+	}
+
+	private static Component getCachedName(UUID id) {
+		if (id == null)
+			return null;
+		Component name = MAP_NAME_CACHE.getIfPresent(id);
+		MAP_NAME_CACHE.invalidate(id);
 		return name;
 	}
 
@@ -40,20 +50,33 @@ public class ExplorationMapFunctionLogic {
 		MapDecoration.Type destinationType,
 		BlockPos invPos
 	) {
+		handleLocationFound(mapStack, CommonLogic.getPendingMapId(mapStack), level, pos, scale, destinationType, invPos);
+	}
+
+	private static void handleLocationFound(
+		ItemStack mapStack,
+		UUID id,
+		ServerLevel level,
+		BlockPos pos,
+		int scale,
+		MapDecoration.Type destinationType,
+		BlockPos invPos
+	) {
+		Component name = getCachedName(id);
 		if (pos == null) {
 			ALConstants.logInfo("No location found - invalidating map stack");
-			Services.EXPLORATION_MAP_FUNCTION_LOGIC.invalidateMap(mapStack, level, invPos);
+			if (id == null || !PendingMapContainers.finish(id, level,
+				(container, slot) -> container.setItem(slot, new ItemStack(Items.MAP)))) {
+				Services.EXPLORATION_MAP_FUNCTION_LOGIC.invalidateMap(mapStack, level, invPos);
+			}
 		} else {
 			ALConstants.logInfo("Location found - updating treasure map in chest");
-			Services.EXPLORATION_MAP_FUNCTION_LOGIC.updateMap(
-				mapStack,
-				level,
-				pos,
-				scale,
-				destinationType,
-				invPos,
-				getCachedName(mapStack)
-			);
+			if (id == null || !PendingMapContainers.finish(id, level,
+				(container, slot) -> CommonLogic.updateMap(container.getItem(slot), level, pos, scale, destinationType, name))) {
+				Services.EXPLORATION_MAP_FUNCTION_LOGIC.updateMap(
+					mapStack, level, pos, scale, destinationType, invPos, name
+				);
+			}
 		}
 	}
 
@@ -67,8 +90,9 @@ public class ExplorationMapFunctionLogic {
 		TagKey<Structure> destination
 	) {
 		ItemStack mapStack = CommonLogic.createEmptyMap();
+		UUID id = PendingMapContainers.begin(mapStack);
 		AsyncLocator.locate(level, destination, blockPos, searchRadius, skipKnownStructures)
-			.thenOnServerThread(pos -> handleLocationFound(mapStack, level, pos, scale, destinationType, blockPos));
+			.thenOnServerThread(pos -> handleLocationFound(mapStack, id, level, pos, scale, destinationType, blockPos));
 		return mapStack;
 	}
 }

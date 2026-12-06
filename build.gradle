@@ -1,14 +1,85 @@
 plugins {
-    id 'fabric-loom' version '1.2-SNAPSHOT' apply(false)
+    id 'base'
+    id 'fabric-loom' version '1.6.12' apply(false)
     id 'net.minecraftforge.gradle' version '[6.0,6.2)' apply(false)
-    id 'org.spongepowered.gradle.vanilla' version '0.2.1-SNAPSHOT' apply(false)
     id("org.spongepowered.mixin") version "0.7-SNAPSHOT" apply(false)
+}
+
+def minecraftTargets = [
+        '1.20'  : [forge: '46.0.14', fabric: '0.83.0+1.20'],
+        '1.20.1': [forge: '47.3.0',  fabric: '0.92.2+1.20.1'],
+        '1.20.2': [forge: '48.1.0',  fabric: '0.91.6+1.20.2'],
+        '1.20.3': [forge: '49.0.2',  fabric: '0.91.1+1.20.3'],
+        '1.20.4': [forge: '49.2.13', fabric: '0.97.3+1.20.4'],
+        '1.20.5': [forge: null,      fabric: '0.97.8+1.20.5'],
+        '1.20.6': [forge: '50.2.15', fabric: '0.100.8+1.20.6']
+]
+def targetMinecraft = providers.gradleProperty('targetMinecraft').orNull
+if (targetMinecraft != null) {
+    def target = minecraftTargets[targetMinecraft]
+    if (target == null) {
+        throw new GradleException("Unsupported targetMinecraft '${targetMinecraft}'. Available targets: ${minecraftTargets.keySet().join(', ')}")
+    }
+    allprojects {
+        ext.minecraft_version = targetMinecraft
+        ext.forge_version = target.forge
+        ext.fabric_version = target.fabric
+        if (targetMinecraft in ['1.20.5', '1.20.6']) {
+            ext.fabric_loader_version = '0.16.14'
+        }
+    }
+}
+
+if (targetMinecraft == null) {
+    def previousTarget
+    minecraftTargets.each { mcVersion, versions ->
+        def precedingTarget = previousTarget
+        def buildTarget = tasks.register("buildMinecraft${mcVersion.replace('.', '_')}", Exec) {
+            group = 'build'
+            description = "Build the available loader artifacts for Minecraft ${mcVersion}"
+            workingDir = rootDir
+            def windows = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('windows')
+            def wrapper = file(windows ? 'gradlew.bat' : 'gradlew')
+            def targetTasks = [':Fabric:build']
+            if (versions.forge != null) {
+                targetTasks.add(':Forge:build')
+            }
+            commandLine((windows ? ['cmd', '/c', wrapper.absolutePath] : [wrapper.absolutePath]) +
+                    targetTasks + ["-PtargetMinecraft=${mcVersion}", '--no-configuration-cache'])
+            environment 'JAVA_HOME', System.getProperty('java.home')
+            doFirst {
+                if (mcVersion in ['1.20.5', '1.20.6'] && !JavaVersion.current().isCompatibleWith(JavaVersion.VERSION_21)) {
+                    throw new GradleException("Minecraft ${mcVersion} requires running Gradle with Java 21 or newer")
+                }
+            }
+            if (precedingTarget != null) {
+                mustRunAfter precedingTarget
+            }
+            mustRunAfter ':Common:build', ':Fabric:build', ':Forge:build'
+        }
+        tasks.named('build') { dependsOn buildTarget }
+        previousTarget = buildTarget
+    }
 }
 
 subprojects {
     apply plugin: 'java'
 
-    java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+    def javaVersion = minecraft_version in ['1.20.5', '1.20.6'] ? 21 : 17
+    ext.java_version = javaVersion
+    java.toolchain.languageVersion = JavaLanguageVersion.of(javaVersion)
+
+    if (javaVersion == 21) {
+        def modernDir = file('src/modern/java')
+        def replacements = fileTree(modernDir).matching { include '**/*.java' }.files.collect {
+            modernDir.toPath().relativize(it.toPath()).toString().replace('\\', '/')
+        }
+        def mainDir = file('src/main/java').toPath()
+        sourceSets.main.java.srcDir(modernDir)
+        sourceSets.main.java.exclude { details ->
+            details.file.toPath().startsWith(mainDir) && replacements.contains(details.relativePath.pathString)
+        }
+    }
 
     jar {
         from(rootProject.file("LICENSE")) {
@@ -40,15 +111,27 @@ subprojects {
             name = 'BlameJared Maven (JEI / CraftTweaker / Bookshelf)'
             url = 'https://maven.blamejared.com'
         }
+        maven {
+            name = 'Forge'
+            url = 'https://maven.minecraftforge.net/'
+        }
+        maven {
+            name = 'LocalMaven'
+            url = uri("${System.getProperty('user.home')}/local-maven")
+        }
     }
 
     tasks.withType(JavaCompile).configureEach {
         it.options.encoding = 'UTF-8'
-        it.options.release = 17
+        it.options.release = javaVersion
     }
 
     processResources {
-        filesMatching(['pack.mcmeta', 'fabric.mod.json', 'mods.toml', '*.mixins.json']) {
+        inputs.property('minecraft_version', minecraft_version)
+        inputs.property('java_version', java_version)
+        inputs.property('fabric_loader_version', fabric_loader_version)
+        inputs.property('version', project.version)
+        filesMatching(['pack.mcmeta', 'fabric.mod.json', 'META-INF/mods.toml', '*.mixins.json']) {
             expand project.properties
         }
     }

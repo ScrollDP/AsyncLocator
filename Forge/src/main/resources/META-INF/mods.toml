@@ -17,10 +17,9 @@ license = "MIT License"
 [[mods]] #mandatory
 # The modid of the mod
 modId = "asynclocator" #mandatory
-# The version number of the mod - there's a few well known ${} variables useable here or just hardcode it
-# ${file.jarVersion} will substitute the value of the Implementation-Version as read from the mod's JAR file metadata
+# The version number of the mod, expanded from the project version at build time.
 # see the associated build.gradle script for how to populate this completely automatically during a build
-version = "${file.jarVersion}" #mandatory
+version = "${version}" #mandatory
 # A display name for the mod
 displayName = "Async Locator" #mandatory
 # A URL to query for updates for this mod. See the JSON update specification https://mcforge.readthedocs.io/en/latest/gettingstarted/autoupdate/
@@ -61,6 +60,6 @@ side = "BOTH"
 [[dependencies.asynclocator]]
 modId = "minecraft"
 mandatory = true
-versionRange = "[1.20,)"
+versionRange = "[${minecraft_version}]"
 ordering = "NONE"
 side = "BOTH"

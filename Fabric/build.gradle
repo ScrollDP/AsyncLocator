@@ -12,8 +12,6 @@ dependencies {
     mappings loom.officialMojangMappings()
     modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
-    implementation group: 'com.google.code.findbugs', name: 'jsr305', version: '3.0.1'
-    implementation project(":Common")
 }
 
 loom {
@@ -45,8 +43,8 @@ processResources {
     from project(":Common").sourceSets.main.resources
 }
 
-tasks.withType(JavaCompile).configureEach {
-    source(project(":Common").sourceSets.main.allSource)
+tasks.named("compileJava", JavaCompile) {
+    source(project(":Common").sourceSets.main.java)
 }
 
 publishing {

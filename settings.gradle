@@ -16,9 +16,8 @@ pluginManagement {
     }
 }
 
-plugins {
-    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.5.0'
-}
-
 rootProject.name = 'AsyncLocator'
-include("Common", "Fabric", "Forge")
+include("Common", "Fabric")
+if (providers.gradleProperty('targetMinecraft').orNull != '1.20.5') {
+    include("Forge")
+}
